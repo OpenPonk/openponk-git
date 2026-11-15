@@ -55,30 +55,31 @@ OPGitTest >> testCommandHierarchyAndMenuGroupMetadata [
 
 { #category : 'tests' }
 OPGitTest >> testDirectorySelectedOpensFetchedProjectFiles [
+
 	| tempDir sourceOppFile oppBytes gitClient openedControllers testWindowsBefore |
 	tempDir := FileLocator temp / ('openponk-git-test-' , UUID new asString).
 	tempDir ensureCreateDirectory.
 	testWindowsBefore := (self currentWorld submorphs select: [ :m | m isSystemWindow ]) asIdentitySet.
-	openedControllers := #().
+	openedControllers := #(  ).
 	[
 		sourceOppFile := tempDir / 'source.opp'.
-		(OPProjectController forProject: (OPProject name: 'FetchedProject')) saveProjectTo: sourceOppFile.
+		(OPProjectController forProject: (OPProject named: 'FetchedProject')) saveProjectTo: sourceOppFile.
 		oppBytes := sourceOppFile binaryReadStreamDo: [ :s | s upToEnd ].
 		sourceOppFile ensureDelete.
 
 		server := ZnServer startOn: 0.
 		server onRequestRespond: [ :request |
-			| uri |
-			uri := request uri pathPrintString.
-			(uri endsWith: '/branches/main')
-				ifTrue: [ ZnResponse ok: (ZnEntity json: '{"commit":{"sha":"c1"}}') ]
-				ifFalse: [
-					(uri endsWith: '/git/commits/c1')
-						ifTrue: [ ZnResponse ok: (ZnEntity json: '{"tree":{"sha":"t1"}}') ]
-						ifFalse: [
-							(uri endsWith: '/git/trees/t1')
-								ifTrue: [ ZnResponse ok: (ZnEntity json: '{"tree":[{"path":"fetched.opp","sha":"b1"}]}') ]
-								ifFalse: [ ZnResponse ok: (ZnEntity json: '{"encoding":"base64","content":"' , oppBytes base64Encoded , '"}') ] ] ] ].
+				| uri |
+				uri := request uri pathPrintString.
+				(uri endsWith: '/branches/main')
+					ifTrue: [ ZnResponse ok: (ZnEntity json: '{"commit":{"sha":"c1"}}') ]
+					ifFalse: [
+							(uri endsWith: '/git/commits/c1')
+								ifTrue: [ ZnResponse ok: (ZnEntity json: '{"tree":{"sha":"t1"}}') ]
+								ifFalse: [
+										(uri endsWith: '/git/trees/t1')
+											ifTrue: [ ZnResponse ok: (ZnEntity json: '{"tree":[{"path":"fetched.opp","sha":"b1"}]}') ]
+											ifFalse: [ ZnResponse ok: (ZnEntity json: '{"encoding":"base64","content":"' , oppBytes base64Encoded , '"}') ] ] ] ].
 
 		gitClient := OPGitHub new.
 		gitClient credentials token: 'tok'.
@@ -91,11 +92,10 @@ OPGitTest >> testDirectorySelectedOpensFetchedProjectFiles [
 		gitClient directorySelected: tempDir pathString.
 
 		self assert: openedControllers size equals: 1.
-		self assert: openedControllers first project name equals: 'FetchedProject'
-	] ensure: [
-		((self currentWorld submorphs select: [ :m | m isSystemWindow ])
-			reject: [ :m | testWindowsBefore includes: m ]) do: [ :w | w close ].
-		tempDir ensureDeleteAll ]
+		self assert: openedControllers first project name equals: 'FetchedProject' ] ensure: [
+			((self currentWorld submorphs select: [ :m | m isSystemWindow ]) reject: [ :m | testWindowsBefore includes: m ]) do: [ :w |
+				w close ].
+			tempDir ensureDeleteAll ]
 ]
 
 { #category : 'tests' }
