@@ -3,7 +3,7 @@ Unit and integration tests for shared Git workflow orchestration, form persisten
 "
 Class {
 	#name : 'OPGitTest',
-	#superclass : 'TestCase',
+	#superclass : 'OPAbstractUITest',
 	#instVars : [
 		'server'
 	],
