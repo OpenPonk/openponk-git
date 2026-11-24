@@ -7,9 +7,9 @@ Class {
 	#instVars : [
 		'server'
 	],
-	#category : 'OpenPonk-Git-Tests-Client',
+	#category : 'OpenPonk-Git-Tests-Model',
 	#package : 'OpenPonk-Git-Tests',
-	#tag : 'Client'
+	#tag : 'Model'
 }
 
 { #category : 'running' }
@@ -19,6 +19,36 @@ OPGitTest >> tearDown [
 	OPGHCommit deleteSavedInstance.
 	OPGHCredentials deleteSavedInstance.
 	super tearDown
+]
+
+{ #category : 'tests' }
+OPGitTest >> testAccessorsFactoriesAndApiName [
+
+	| baseGit customAuthor customCommit customCredentials mockDiagram customApp withProjectGit withAppGit |
+	baseGit := OPGit new.
+	self assert: baseGit apiName equals: 'Git'.
+
+	customAuthor := OPGHAuthor new.
+	customCommit := OPGHCommit new.
+	customCredentials := OPGHCredentials new.
+	baseGit
+		author: customAuthor;
+		commit: customCommit;
+		credentials: customCredentials.
+	self assert: baseGit author identicalTo: customAuthor.
+	self assert: baseGit commit identicalTo: customCommit.
+	self assert: baseGit credentials identicalTo: customCredentials.
+
+	customApp := SpApplication defaultApplication.
+	mockDiagram := Mock new.
+	mockDiagram stub application willReturn: customApp.
+	withProjectGit := OPGitHub withProject: #projectStub withDiagram: mockDiagram.
+	self assert: withProjectGit project identicalTo: #projectStub.
+	self assert: withProjectGit diagram identicalTo: mockDiagram.
+	self assert: withProjectGit spApplication identicalTo: customApp.
+
+	withAppGit := OPGitLab withSpApplication: customApp.
+	self assert: withAppGit spApplication identicalTo: customApp
 ]
 
 { #category : 'tests' }
@@ -71,15 +101,18 @@ OPGitTest >> testDirectorySelectedOpensFetchedProjectFiles [
 		server onRequestRespond: [ :request |
 				| uri |
 				uri := request uri pathPrintString.
-				(uri endsWith: '/branches/main')
-					ifTrue: [ ZnResponse ok: (ZnEntity json: '{"commit":{"sha":"c1"}}') ]
-					ifFalse: [
-							(uri endsWith: '/git/commits/c1')
-								ifTrue: [ ZnResponse ok: (ZnEntity json: '{"tree":{"sha":"t1"}}') ]
-								ifFalse: [
-										(uri endsWith: '/git/trees/t1')
-											ifTrue: [ ZnResponse ok: (ZnEntity json: '{"tree":[{"path":"fetched.opp","sha":"b1"}]}') ]
-											ifFalse: [ ZnResponse ok: (ZnEntity json: '{"encoding":"base64","content":"' , oppBytes base64Encoded , '"}') ] ] ] ].
+				ZnResponse ok: (ZnEntity json: ((uri endsWith: '/branches/main')
+							  ifTrue: [ '{"commit":{"sha":"c1"}}' ]
+							  ifFalse: [
+									  (uri endsWith: '/git/commits/c1')
+										  ifTrue: [ '{"tree":{"sha":"t1"}}' ]
+										  ifFalse: [
+												  (uri endsWith: '/git/trees/t1')
+													  ifTrue: [ '{"tree":[{"path":"fetched.opp","sha":"b1"}]}' ]
+													  ifFalse: [
+															  OPJsonWriter toStringPretty: {
+																	  ('encoding' -> 'base64').
+																	  ('content' -> oppBytes base64Encoded) } asDictionary ] ] ])) ].
 
 		gitClient := OPGitHub new.
 		gitClient credentials token: 'tok'.
@@ -93,8 +126,9 @@ OPGitTest >> testDirectorySelectedOpensFetchedProjectFiles [
 
 		self assert: openedControllers size equals: 1.
 		self assert: openedControllers first project name equals: 'FetchedProject' ] ensure: [
-			((self currentWorld submorphs select: [ :m | m isSystemWindow ]) reject: [ :m | testWindowsBefore includes: m ]) do: [ :w |
-				w close ].
+			self currentWorld submorphs
+				select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ]
+				thenDo: [ :w | w close ].
 			tempDir ensureDeleteAll ]
 ]
 
@@ -118,15 +152,16 @@ OPGitTest >> testErrorFromMissingFormatsMessages [
 
 { #category : 'tests' }
 OPGitTest >> testFindAuthorAndProceedResolvesUserAndFallbackEmail [
+
 	| dummyProjectController dummyCanvas gitClient persistedAuthor |
 	dummyProjectController := Object new.
 	dummyCanvas := Object new.
 
 	server := ZnServer startOn: 0.
 	server onRequestRespond: [ :request |
-		(request uri pathPrintString endsWith: '/user/emails')
-			ifTrue: [ ZnResponse ok: (ZnEntity json: '[{"email":"dev@openponk.org"}]') ]
-			ifFalse: [ ZnResponse ok: (ZnEntity json: '{"name":"Ada Lovelace","email":null}') ] ].
+			ZnResponse ok: (ZnEntity json: ((request uri pathPrintString endsWith: '/user/emails')
+						  ifTrue: [ '[{"email":"dev@openponk.org"}]' ]
+						  ifFalse: [ '{"name":"Ada Lovelace","email":null}' ])) ].
 
 	gitClient := OPGitHub new.
 	gitClient credentials token: 'tok'.
@@ -140,9 +175,11 @@ OPGitTest >> testFindAuthorAndProceedResolvesUserAndFallbackEmail [
 	self assert: persistedAuthor name equals: 'Ada Lovelace'.
 	self assert: persistedAuthor email equals: 'dev@openponk.org'.
 
-	server onRequestRespond: [ :request |
-		ZnResponse ok: (ZnEntity json: '{"name":null,"email":"ada@openponk.org"}') ].
-	self should: [ gitClient findAuthorAndProceed ] raise: Error
+	server onRequestRespond: [ :request | ZnResponse ok: (ZnEntity json: '{"name":null,"email":"ada@openponk.org"}') ].
+	self
+		should: [ gitClient findAuthorAndProceed ]
+		raise: Error
+		withExceptionDo: [ :ex | self assert: ex messageText equals: 'Cannot get your name from git' ]
 ]
 
 { #category : 'tests' }
@@ -175,4 +212,107 @@ OPGitTest >> testRepositoryFilledPersistsOrClearsSingletons [
 	self assert: fetchTriggered description: 'fetchRepositoryFilled: must open directory dialog'.
 	self assert: OPGHCredentials savedInstance identicalTo: nil.
 	self assert: OPGHCommit savedInstance identicalTo: nil
+]
+
+{ #category : 'tests' }
+OPGitTest >> testShowDirectoryDialogPassesSelectedDirectoryPath [
+
+	| tempDir gitClient selectedPath testWindowsBefore openedWindows dialogWindow presenter |
+	tempDir := FileLocator temp / ('openponk-git-dir-' , UUID new asString).
+	tempDir ensureCreateDirectory.
+	gitClient := OPGitHub new.
+	selectedPath := nil.
+	(gitClient stub directorySelected: Any) will: [ :path | selectedPath := path ].
+
+	testWindowsBefore := (self currentWorld submorphs select: [ :m | m isSystemWindow ]) asIdentitySet.
+	[
+		gitClient showDirectoryDialog.
+		openedWindows := self currentWorld submorphs select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ].
+		self assert: openedWindows size equals: 1.
+		dialogWindow := openedWindows first model.
+		presenter := dialogWindow presenter.
+		presenter stub selectedEntry willReturn: tempDir.
+		dialogWindow triggerOkAction.
+		self assert: selectedPath equals: tempDir pathString ] ensure: [
+			self currentWorld submorphs
+				select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ]
+				thenDo: [ :w | w close ].
+			tempDir ensureDeleteAll ]
+]
+
+{ #category : 'tests' }
+OPGitTest >> testStartCommitProcessOpensPrefilledCommitFormAndConfirms [
+
+	| savedCreds savedCommit gitClient testWindowsBefore openedWindows ui confirmedForm |
+	savedCreds := OPGHCredentials new
+		              token: 'saved-tok';
+		              yourself.
+	OPGHCredentials savedInstance: savedCreds.
+	savedCommit := OPGHCommit new
+		               repository: 'openponk/saved-repo';
+		               branch: 'develop';
+		               yourself.
+	OPGHCommit savedInstance: savedCommit.
+
+	gitClient := OPGitHub withSpApplication: SpApplication defaultApplication.
+	confirmedForm := nil.
+	(gitClient stub commitSet: Any) will: [ :form | confirmedForm := form ].
+
+	testWindowsBefore := (self currentWorld submorphs select: [ :m | m isSystemWindow ]) asIdentitySet.
+	[
+		gitClient startCommitProcess.
+		openedWindows := self currentWorld submorphs select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ].
+		self assert: openedWindows size equals: 1.
+		ui := openedWindows first model presenter.
+		self assert: ui class equals: OPGitCommitUI.
+		self assert: ui model identicalTo: gitClient.
+		self assert: ui textToken text equals: 'saved-tok'.
+		self assert: ui textRepository text equals: 'openponk/saved-repo'.
+		self assert: ui textBranch text equals: 'develop'.
+		self assert: ui checkBoxSave state description: 'Save checkbox must be checked when saved instances exist'.
+
+		ui textMsg text: 'Commit message'.
+		(ui instVarNamed: #buttonConfirm) performAction.
+		self assert: confirmedForm identicalTo: ui ] ensure: [
+			self currentWorld submorphs
+				select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ]
+				thenDo: [ :w | w close ] ]
+]
+
+{ #category : 'tests' }
+OPGitTest >> testStartFetchProcessOpensPrefilledFetchFormAndConfirms [
+
+	| savedCreds savedCommit gitClient testWindowsBefore openedWindows ui confirmedForm |
+	savedCreds := OPGHCredentials new
+		              token: 'fetch-tok';
+		              yourself.
+	OPGHCredentials savedInstance: savedCreds.
+	savedCommit := OPGHCommit new
+		               repository: 'openponk/fetch-repo';
+		               branch: 'release';
+		               yourself.
+	OPGHCommit savedInstance: savedCommit.
+
+	gitClient := OPGitLab withSpApplication: SpApplication defaultApplication.
+	confirmedForm := nil.
+	(gitClient stub fetchRepositoryFilled: Any) will: [ :form | confirmedForm := form ].
+
+	testWindowsBefore := (self currentWorld submorphs select: [ :m | m isSystemWindow ]) asIdentitySet.
+	[
+		gitClient startFetchProcess.
+		openedWindows := self currentWorld submorphs select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ].
+		self assert: openedWindows size equals: 1.
+		ui := openedWindows first model presenter.
+		self assert: ui class equals: OPGitFetchUI.
+		self assert: ui model identicalTo: gitClient.
+		self assert: ui textToken text equals: 'fetch-tok'.
+		self assert: ui textRepository text equals: 'openponk/fetch-repo'.
+		self assert: ui textBranch text equals: 'release'.
+		self assert: ui checkBoxSave state description: 'Save checkbox must be checked when saved instances exist'.
+
+		(ui instVarNamed: #buttonConfirm) performAction.
+		self assert: confirmedForm identicalTo: ui ] ensure: [
+			self currentWorld submorphs
+				select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ]
+				thenDo: [ :w | w close ] ]
 ]

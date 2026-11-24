@@ -16,9 +16,9 @@ Class {
 
 { #category : 'running' }
 OPGitModelMenuTest >> setUp [
+
 	super setUp.
-	projectController := OPProjectController new.
-	projectController project: OPProject new.
+	projectController := OPProjectController forProject: OPProject new.
 	mockWorkbench := Mock new.
 	mockWorkbench stub projectController willReturn: projectController.
 	mockWorkbench stub workbench willReturn: mockWorkbench.
@@ -33,6 +33,70 @@ OPGitModelMenuTest >> tearDown [
 	mockWorkbench := nil.
 	projectController := nil.
 	super tearDown
+]
+
+{ #category : 'tests' }
+OPGitModelMenuTest >> testCommandMenuActivationsMetadata [
+
+	| expectedActivations |
+	expectedActivations := {
+		                       (OPGitUploadToGitHubCommand -> 10).
+		                       (OPGitDownloadFromGitHubCommand -> 20).
+		                       (OPGitUploadToGitLabCommand -> 30).
+		                       (OPGitDownloadFromGitLabCommand -> 40) }.
+	expectedActivations do: [ :each |
+			| activation |
+			activation := each key modelMenuActivation.
+			self assert: activation class equals: OPModelMenuActivation.
+			self assert: activation menuGroup equals: OPGitMenuGroup.
+			self assert: activation menuItemOrder equals: each value ]
+]
+
+{ #category : 'tests' }
+OPGitModelMenuTest >> testExecuteCommandsOpenExpectedGitForms [
+
+	| testEditor testWindowsBefore cases |
+	testEditor := (OPEditor on: OPTestPlugin new)
+		              workbench: mockWorkbench;
+		              yourself.
+	testEditor openEmptyModel: OPTestContainerModel new.
+
+	cases := {
+		         {
+			         OPGitUploadToGitHubCommand.
+			         OPGitCommitUI.
+			         OPGitHub }.
+		         {
+			         OPGitDownloadFromGitHubCommand.
+			         OPGitFetchUI.
+			         OPGitHub }.
+		         {
+			         OPGitUploadToGitLabCommand.
+			         OPGitCommitUI.
+			         OPGitLab }.
+		         {
+			         OPGitDownloadFromGitLabCommand.
+			         OPGitFetchUI.
+			         OPGitLab } }.
+
+	testWindowsBefore := (self currentWorld submorphs select: [ :m | m isSystemWindow ]) asIdentitySet.
+	[
+		cases do: [ :eachCase |
+				| command openedWindows presenter |
+				command := eachCase first new.
+				command readParametersFromContext: testEditor.
+				command prepareFullExecutionInContext: testEditor.
+				command execute.
+
+				openedWindows := self currentWorld submorphs select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ].
+				self assert: openedWindows size equals: 1.
+				presenter := openedWindows first model presenter.
+				self assert: presenter class equals: eachCase second.
+				self assert: presenter model class equals: eachCase third.
+				openedWindows first close ] ] ensure: [
+			self currentWorld submorphs
+				select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ]
+				thenDo: [ :w | w close ] ]
 ]
 
 { #category : 'tests' }

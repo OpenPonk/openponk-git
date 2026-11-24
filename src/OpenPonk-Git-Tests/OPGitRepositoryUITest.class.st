@@ -4,9 +4,9 @@ Unit tests for Git commit and fetch Spec presenters and input validation.
 Class {
 	#name : 'OPGitRepositoryUITest',
 	#superclass : 'TestCase',
-	#category : 'OpenPonk-Git-Tests-UI',
+	#category : 'OpenPonk-Git-Tests-GUI',
 	#package : 'OpenPonk-Git-Tests',
-	#tag : 'UI'
+	#tag : 'GUI'
 }
 
 { #category : 'tests' }
@@ -46,4 +46,31 @@ OPGitRepositoryUITest >> testCommitAndFetchUIValidationAndConfirmCallback [
 		self assert: fetchConfirmButton isEnabled description: 'Fetch button must be enabled when all fields are filled'.
 		self assert: fetchUI textBranch text equals: 'main'
 	] ensure: [ fetchWindow close ]
+]
+
+{ #category : 'tests' }
+OPGitRepositoryUITest >> testModelCancelAndDefaultConfirmAction [
+
+	| fetchUI fetchWindow modelObject |
+	modelObject := OPGitHub new.
+	fetchUI := OPGitFetchUI newApplication: SpApplication defaultApplication.
+	fetchUI model: modelObject.
+	self assert: fetchUI model identicalTo: modelObject.
+
+	fetchWindow := fetchUI open.
+	[
+		self assert: fetchWindow isOpen description: 'Opened fetch window must be open before cancel'.
+		(fetchUI instVarNamed: #buttonCancel) performAction.
+		self deny: fetchWindow isOpen description: 'Cancel button must close the window' ] ensure: [
+		fetchWindow isOpen ifTrue: [ fetchWindow close ] ].
+
+	fetchUI := OPGitFetchUI newApplication: SpApplication defaultApplication.
+	fetchWindow := fetchUI open.
+	[
+		fetchUI textToken text: 'tok'.
+		fetchUI textRepository text: 'org/repo'.
+		fetchUI textBranch text: 'main'.
+		(fetchUI instVarNamed: #buttonConfirm) performAction.
+		self deny: fetchWindow isOpen description: 'Default confirm action must close the window without error' ] ensure: [
+		fetchWindow isOpen ifTrue: [ fetchWindow close ] ]
 ]

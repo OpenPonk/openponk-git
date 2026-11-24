@@ -102,8 +102,8 @@ OPGitRepositoryUI >> connectPresenters [
 { #category : 'initialization' }
 OPGitRepositoryUI >> initialize [
 
-	onConfirm := [  ].
-	super initialize
+	super initialize.
+	onConfirm := [ ]
 ]
 
 { #category : 'initialization' }

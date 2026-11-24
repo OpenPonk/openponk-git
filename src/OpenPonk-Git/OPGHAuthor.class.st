@@ -55,18 +55,3 @@ OPGHAuthor >> name [
 OPGHAuthor >> name: aString [
 	name := aString.
 ]
-
-{ #category : 'access' }
-OPGHAuthor >> valid [
-	^ self validName and: [ self validEmail ].
-]
-
-{ #category : 'access' }
-OPGHAuthor >> validEmail [
-	^ email isNotNil and: [ email includes: $@ ]
-]
-
-{ #category : 'access' }
-OPGHAuthor >> validName [
-	^ name isNotNil and: [ name isNotEmpty ]
-]

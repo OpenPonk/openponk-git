@@ -134,17 +134,14 @@ OPGitLab >> getRepoItems [
 	client queryAt: #ref put: commit branch.
 	client queryAt: #path put: self directoryInRepo.
 	self prepareGet: client.
-	response := [ :job | 
-	            job title: 'Getting list of files in repository'.
-	            NeoJSONReader fromString: client get ] asJob run.
-	response ifEmpty: [ 
-		^ OPGHModelDoesNotExist signalModel: self directoryInRepo ].
-	client response statusLine code >= 300 ifTrue: [ 
-		^ self error: (String streamContents: [ :s | 
-				   s << client response statusLine code asString << ' on GitLab'.
-				   response
-					   at: #message
-					   ifPresent: [ :message | s << ': ' << message asString ] ]) ].
+	response := [ :job |
+		            job title: 'Getting list of files in repository'.
+		            NeoJSONReader fromString: client get ] asJob run.
+	client response statusLine code >= 300 ifTrue: [
+			^ self error: (String streamContents: [ :s |
+						   s << client response statusLine code asString << ' on GitLab'.
+						   response at: #message ifPresent: [ :message | s << ': ' << message asString ] ]) ].
+	response ifEmpty: [ ^ OPGHModelDoesNotExist signalModel: self directoryInRepo ].
 	^ response
 ]
 

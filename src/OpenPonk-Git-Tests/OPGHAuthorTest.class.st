@@ -16,26 +16,22 @@ OPGHAuthorTest >> tearDown [
 ]
 
 { #category : 'tests' }
-OPGHAuthorTest >> testValidationAndSingletonLifecycle [
+OPGHAuthorTest >> testAccessorsAndSingletonLifecycle [
+
 	| author |
 	OPGHAuthor deleteSavedInstance.
 	self assert: OPGHAuthor savedInstance identicalTo: nil.
 
 	author := OPGHAuthor getInstance.
-	self deny: author valid description: 'Uninitialized author must not be valid'.
-
-	author name: 'Jane Doe'.
-	author email: 'invalid-email'.
-	self deny: author validEmail description: 'Email without @ must be invalid'.
-	self deny: author valid description: 'Author with invalid email must not be valid'.
-
-	author email: 'jane@example.com'.
-	self assert: author validName description: 'Non-empty name must be valid'.
-	self assert: author validEmail description: 'Email with @ must be valid'.
-	self assert: author valid description: 'Author with valid name and email must be valid'.
+	author
+		name: 'Jane Doe';
+		email: 'jane@example.com'.
+	self assert: author name equals: 'Jane Doe'.
+	self assert: author email equals: 'jane@example.com'.
 
 	OPGHAuthor savedInstance: author.
 	self assert: OPGHAuthor savedInstance identicalTo: author.
+	self assert: OPGHAuthor getInstance identicalTo: author.
 	OPGHAuthor deleteSavedInstance.
 	self assert: OPGHAuthor savedInstance identicalTo: nil
 ]

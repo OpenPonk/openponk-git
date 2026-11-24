@@ -8,9 +8,9 @@ Class {
 		'server',
 		'client'
 	],
-	#category : 'OpenPonk-Git-Tests-Client',
+	#category : 'OpenPonk-Git-Tests-Model',
 	#package : 'OpenPonk-Git-Tests',
-	#tag : 'Client'
+	#tag : 'Model'
 }
 
 { #category : 'private' }
@@ -48,7 +48,7 @@ OPGitLabTest >> tearDown [
 { #category : 'tests' }
 OPGitLabTest >> testCommitChangesBuildsCreateAndUpdateActions [
 
-	| memDir oppFile pngFile postedCommitBody parsedPayload actions actionsByPath commitSha |
+	| memDir oppFile pngFile postedCommitBody parsedPayload actions actionsByPath commitSha notifications deprecations |
 	memDir := FileSystem memory root / 'gl-commit'.
 	memDir ensureCreateDirectory.
 	oppFile := memDir / 'model.opp'.
@@ -60,20 +60,34 @@ OPGitLabTest >> testCommitChangesBuildsCreateAndUpdateActions [
 	server onRequestRespond: [ :request |
 			| uri |
 			uri := request uri pathPrintString.
-			(uri endsWith: '/tree')
-				ifTrue: [ ZnResponse ok: (ZnEntity json: '[{"path":"model.opp","type":"blob","id":"sha1"}]') ]
-				ifFalse: [
-						(uri endsWith: '/branches/main')
-							ifTrue: [ ZnResponse ok: (ZnEntity json: '{"commit":{"id":"last_gl_sha"}}') ]
-							ifFalse: [
-									postedCommitBody := request entity contents.
-									ZnResponse ok: (ZnEntity json: '{"id":"new_gl_commit"}') ] ] ].
+			ZnResponse ok: (ZnEntity json: ((uri endsWith: '/tree')
+						  ifTrue: [ '[{"path":"model.opp","type":"blob","id":"sha1"}]' ]
+						  ifFalse: [
+								  (uri endsWith: '/branches/main')
+									  ifTrue: [ '{"commit":{"id":"last_gl_sha"}}' ]
+									  ifFalse: [
+											  postedCommitBody := request entity contents.
+											  '{"id":"new_gl_commit"}' ] ])) ].
 
 	client stub apiURL willReturn: self baseUrl.
-	commitSha := client commitChangesFor: {
-			             (OPGHFile withPath: 'model.opp' file: oppFile).
-			             (OPGHFile withPath: 'model.png' file: pngFile) }.
+	notifications := OrderedCollection new.
+	deprecations := OrderedCollection new.
+	[
+		[
+			commitSha := client commitChangesFor: {
+					             (OPGHFile withPath: 'model.opp' file: oppFile).
+					             (OPGHFile withPath: 'model.png' file: pngFile) } ]
+			on: InformativeNotification
+			do: [ :notification |
+					notifications add: notification messageText.
+					notification resume ] ]
+		on: Deprecation
+		do: [ :deprecation |
+				deprecations add: deprecation messageText.
+				deprecation resume ].
 
+	self assertEmpty: deprecations.
+	self assertCollection: notifications hasSameElements: { 'Model uploaded to gitlab.com' }.
 	self assert: commitSha equals: 'new_gl_commit'.
 	parsedPayload := NeoJSONReader fromString: postedCommitBody.
 	actions := parsedPayload at: 'actions'.
@@ -98,23 +112,61 @@ OPGitLabTest >> testDomainUrlsAndAuthorEmailResolution [
 
 { #category : 'tests' }
 OPGitLabTest >> testEmptyRepositoryActionsAndErrorResponses [
+
 	| memDir oppFile actions |
 	memDir := FileSystem memory root / 'gl-empty'.
 	memDir ensureCreateDirectory.
 	oppFile := memDir / 'new_model.opp'.
 	oppFile writeStreamDo: [ :s | s nextPutAll: 'NEW_OPP' ].
 
-	server onRequestRespond: [ :request |
-		ZnResponse ok: (ZnEntity json: '[]') ].
+	server onRequestRespond: [ :request | ZnResponse ok: (ZnEntity json: '[]') ].
 	client stub apiURL willReturn: self baseUrl.
 
 	self should: [ client getRepoItems ] raise: OPGHModelDoesNotExist.
 
-	actions := client getActionsToPostFiles: { OPGHFile withPath: 'new_model.opp' file: oppFile } withCommitSha: 'sha0'.
+	actions := client getActionsToPostFiles: { (OPGHFile withPath: 'new_model.opp' file: oppFile) } withCommitSha: 'sha0'.
 	self assert: actions size equals: 1.
 	self assert: (actions first at: 'action') equals: 'create'.
 
 	server onRequestRespond: [ :request |
-		ZnResponse notFound: request uri ].
-	self should: [ client getRepoItems ] raise: Error
+			(ZnResponse statusLine: ZnStatusLine notFound)
+				entity: (ZnEntity json: '{"message":"404 Project Not Found"}');
+				yourself ].
+	self
+		should: [ client getRepoItems ]
+		raise: Error
+		withExceptionDo: [ :ex | self assert: ex messageText equals: '404 on GitLab: 404 Project Not Found' ].
+
+	server onRequestRespond: [ :request |
+			(ZnResponse statusLine: ZnStatusLine internalServerError)
+				entity: (ZnEntity json: '{}');
+				yourself ].
+	self should: [ client getRepoItems ] raise: Error withExceptionDo: [ :ex | self assert: ex messageText equals: '500 on GitLab' ]
+]
+
+{ #category : 'tests' }
+OPGitLabTest >> testFetchAndSaveProjectFiles [
+
+	| memDir savedPaths |
+	server onRequestRespond: [ :request |
+			| uri |
+			uri := request uri pathPrintString.
+			ZnResponse ok: (ZnEntity json: ((uri endsWith: '/tree')
+						  ifTrue: [
+							  '[{"path":"model.opp","type":"blob","id":"glblob1"},{"path":"diagram.png","type":"blob","id":"glblob2"},{"path":"notes.txt","type":"blob","id":"glblob3"},{"path":"sub","type":"tree","id":"gltree1"}]' ]
+						  ifFalse: [
+								  OPJsonWriter toStringPretty: {
+										  ('encoding' -> 'base64').
+										  ('content' -> ((uri endsWith: '/blobs/glblob1')
+											    ifTrue: [ 'GL_OPP_DATA' ]
+											    ifFalse: [ 'GL_PNG_DATA' ]) utf8Encoded base64Encoded) } asDictionary ])) ].
+
+	client stub apiURL willReturn: self baseUrl.
+	memDir := FileSystem memory root / 'gl-fetch'.
+	savedPaths := client fetchProjectAndSaveItTo: memDir.
+
+	self assert: savedPaths size equals: 2.
+	self assert: (memDir / 'model.opp') contents equals: 'GL_OPP_DATA'.
+	self assert: (memDir / 'diagram.png') contents equals: 'GL_PNG_DATA'.
+	self deny: (memDir / 'notes.txt') exists description: 'Non-project files must be filtered out'
 ]

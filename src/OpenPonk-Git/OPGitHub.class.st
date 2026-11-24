@@ -57,28 +57,24 @@ OPGitHub >> commitChangesFor: aFileCollection [
 { #category : 'private-entity creation' }
 OPGitHub >> getBase64StringFor: aFile [
 
-	^ '{
-	"content":"' , aFile contentBase64 contents , '",
-	"encoding": "base64"
-}'
+	^ OPJsonWriter toStringPretty: {
+			  ('content' -> aFile contentBase64 contents).
+			  ('encoding' -> 'base64') } asDictionary
 ]
 
 { #category : 'private-entity creation' }
 OPGitHub >> getCommitEntityWithCommitSha: commitSha withTreeSha: treeSha [
+	"POST /repos/:owner/:repo/git/commits"
 
-	"POST /repos/:owner/:repo/git/blobs"
-
-	^ ZnEntity with: '{
-  "message": "' , commit message , '",
-  "author": {
-    "name": "' , author name , '",
-	 "email": "' , author email , '"
-  },
-  "parents": [
-    "' , commitSha , '"
-  ],
-  "tree": "' , treeSha , '"
-}'
+	^ ZnEntity
+		  with: (OPJsonWriter toStringPretty: {
+					   ('message' -> commit message).
+					   ('author' -> {
+						    ('name' -> author name).
+						    ('email' -> author email) } asDictionary).
+					   ('parents' -> { commitSha }).
+					   ('tree' -> treeSha) } asDictionary)
+		  type: ZnMimeType applicationJson
 ]
 
 { #category : 'querying-github' }
@@ -102,30 +98,22 @@ OPGitHub >> getFileBlobsFrom: aTreeSha [
 ]
 
 { #category : 'private-entity creation' }
-OPGitHub >> getFileTreeStringFor: aFile [
-
-	^ '     {
-        "path": "' , aFile pathInRepo , '",
-        "mode": "100644",
-        "type": "blob",
-        "sha": "' , aFile blobSha , '"
-      }'
-]
-
-{ #category : 'private-entity creation' }
 OPGitHub >> getTreeEntityFor: aFileCollection withLastCommitSha: aLastCommitSha [
-	| fileStrings array |
-	fileStrings :=  ''.
-	array := aFileCollection asArray.
-	1 to: (aFileCollection size - 1) do: [ :index |
-		 fileStrings := fileStrings , (self getFileTreeStringFor: (array at: index)) , ',
-		'. ].
-	fileStrings := fileStrings , (self getFileTreeStringFor: (array at: aFileCollection size)).
-	^ ZnEntity with: '{
-   "base_tree": "' , aLastCommitSha , '",
-   "tree": [' , fileStrings , '
-   ]
- }' type: ZnMimeType applicationJson.
+
+	| treeEntries |
+	treeEntries := aFileCollection
+		               collect: [ :eachFile |
+				               {
+					               ('path' -> eachFile pathInRepo).
+					               ('mode' -> '100644').
+					               ('type' -> 'blob').
+					               ('sha' -> eachFile blobSha) } asDictionary ]
+		               as: Array.
+	^ ZnEntity
+		  with: (OPJsonWriter toStringPretty: {
+					   ('base_tree' -> aLastCommitSha).
+					   ('tree' -> treeEntries) } asDictionary)
+		  type: ZnMimeType applicationJson
 ]
 
 { #category : 'querying-github' }
@@ -164,24 +152,21 @@ OPGitHub >> postBlobsFor: aFileCollection [
 
 { #category : 'querying-github' }
 OPGitHub >> postBranchHeadFor: aCommitSha [
-
-	"POST /repos/:owner/:repo/git/blobs"
+	"POST /repos/:owner/:repo/git/refs/heads/:branch"
 
 	| client |
 	client := ZnClient new.
-	client url:
-		self userRepositoryURL , '/git/refs/heads/' , commit branch.
+	client url: (String streamContents: [ :stream | stream << self userRepositoryURL << '/git/refs/heads/' << commit branch ]).
 	client entity: (ZnEntity
-			 with: '{
-  "ref": "refs/heads/' , commit branch , '",
-  "sha": "' , aCommitSha , '"
-}'
+			 with: (OPJsonWriter toStringPretty: {
+						  ('ref' -> ('refs/heads/' , commit branch)).
+						  ('sha' -> aCommitSha) } asDictionary)
 			 type: ZnMimeType applicationJson).
 
 	self preparePost: client.
-	^ [ :job | 
-	  job title: 'Uploading branch info update to repository'.
-	  NeoJSONReader fromString: client post ] asJob run
+	^ [ :job |
+		  job title: 'Uploading branch info update to repository'.
+		  NeoJSONReader fromString: client post ] asJob run
 ]
 
 { #category : 'querying-github' }

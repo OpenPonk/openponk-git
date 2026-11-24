@@ -184,7 +184,7 @@ OPGit >> fetchRepositoryFilled: aForm [
 	self showDirectoryDialog
 ]
 
-{ #category : 'utils' }
+{ #category : 'utilities' }
 OPGit >> filterBlobs: blobDictionaryCollection [
 
 	| result |
@@ -249,16 +249,12 @@ OPGit >> getLastCommitSha [
 	| client response |
 	lastCommitSha ifNotNil: [ ^ lastCommitSha ].
 	client := ZnClient new.
-	client url: self userRepositoryURL , '/branches/' , commit branch.
+	client url: (String streamContents: [ :stream | stream << self userRepositoryURL << '/branches/' << commit branch ]).
 	self prepareGet: client.
-	response := [ :job | 
-	            job title: 'Getting info about last repository commit'.
-	            NeoJSONReader fromString: client get ] asJob run.
-	^ lastCommitSha := (response
-		                    at: 'commit'
-		                    ifAbsent: [ 
-		                    self errorFrom: response missing: #comming ]) 
-		                   at: self shaKey
+	response := [ :job |
+		            job title: 'Getting info about last repository commit'.
+		            NeoJSONReader fromString: client get ] asJob run.
+	^ lastCommitSha := (response at: 'commit' ifAbsent: [ self errorFrom: response missing: 'commit' ]) at: self shaKey
 ]
 
 { #category : 'commit-process' }
@@ -276,7 +272,7 @@ OPGit >> getPossibleAuthorEmails [
 { #category : 'exceptions' }
 OPGit >> informCommited [
 
-	self inform: 'Model uploaded to ' , self apiName
+	InformativeNotification signal: 'Model uploaded to ' , self apiName
 ]
 
 { #category : 'initialization' }
@@ -294,12 +290,14 @@ OPGit >> initialize [
 { #category : 'querying-github' }
 OPGit >> prepareGet: client [
 
+	client beOneShot.
 	self addTokenTo: client
 ]
 
 { #category : 'querying-github' }
 OPGit >> preparePost: client [
 
+	client beOneShot.
 	self addTokenTo: client
 ]
 
