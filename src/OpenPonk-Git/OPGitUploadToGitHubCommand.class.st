@@ -19,9 +19,10 @@ OPGitUploadToGitHubCommand class >> modelMenuActivation [
 ]
 
 { #category : 'accessing' }
-OPGitUploadToGitHubCommand >> defaultMenuIcon [
-	"Answers the GitHub icon."
-	^ self iconNamed: #github
+OPGitUploadToGitHubCommand >> defaultMenuIconName [
+	"Answers the GitHub icon name so Spec menu builders resolve it through the application icon provider."
+
+	^ #github
 ]
 
 { #category : 'accessing' }

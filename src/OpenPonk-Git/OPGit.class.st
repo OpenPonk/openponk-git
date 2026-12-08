@@ -360,8 +360,9 @@ OPGit >> showCommitForm [
 { #category : 'fetch-process' }
 OPGit >> showDirectoryDialog [
 
-	StOpenDirectoryPresenter chooseThenDo: [ :directory | 
-		self directorySelected: directory pathString ]
+	(StOpenDirectoryPresenter newApplication: self spApplication model: StFileSystemModel new)
+		okAction: [ :directory | self directorySelected: directory pathString ];
+		open
 ]
 
 { #category : 'fetch-process' }
@@ -386,7 +387,7 @@ OPGit >> showFetchForm [
 { #category : 'accessing' }
 OPGit >> spApplication [
 
-	^ spApplication ifNil: [ diagram application ]
+	^ spApplication ifNil: [ diagram ifNotNil: [ :aDiagram | aDiagram application ] ifNil: [ OPApplication current ] ]
 ]
 
 { #category : 'accessing' }

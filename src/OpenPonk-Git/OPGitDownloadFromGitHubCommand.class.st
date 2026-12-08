@@ -19,9 +19,10 @@ OPGitDownloadFromGitHubCommand class >> modelMenuActivation [
 ]
 
 { #category : 'accessing' }
-OPGitDownloadFromGitHubCommand >> defaultMenuIcon [
-	"Answers the GitHub icon."
-	^ self iconNamed: #github
+OPGitDownloadFromGitHubCommand >> defaultMenuIconName [
+	"Answers the GitHub icon name so Spec menu builders resolve it through the application icon provider."
+
+	^ #github
 ]
 
 { #category : 'accessing' }

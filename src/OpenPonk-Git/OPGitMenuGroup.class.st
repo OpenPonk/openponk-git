@@ -10,9 +10,10 @@ Class {
 }
 
 { #category : 'accessing' }
-OPGitMenuGroup >> icon [
-	"Answers the Git icon for the repository submenu."
-	^ self iconNamed: #git
+OPGitMenuGroup >> iconName [
+	"Answers the Git icon name for the repository submenu."
+
+	^ #git
 ]
 
 { #category : 'accessing' }

@@ -217,27 +217,41 @@ OPGitTest >> testRepositoryFilledPersistsOrClearsSingletons [
 { #category : 'tests' }
 OPGitTest >> testShowDirectoryDialogPassesSelectedDirectoryPath [
 
-	| tempDir gitClient selectedPath testWindowsBefore openedWindows dialogWindow presenter |
+	| tempDir customApplication gitClient selectedPath testWindowsBefore openedWindows dialogWindow presenter |
 	tempDir := FileLocator temp / ('openponk-git-dir-' , UUID new asString).
 	tempDir ensureCreateDirectory.
+	customApplication := OPApplication new.
 	gitClient := OPGitHub new.
 	selectedPath := nil.
 	(gitClient stub directorySelected: Any) will: [ :path | selectedPath := path ].
 
-	testWindowsBefore := (self currentWorld submorphs select: [ :m | m isSystemWindow ]) asIdentitySet.
+	testWindowsBefore := (self currentWorld submorphs select: [ :eachMorph | eachMorph isSystemWindow ]) asIdentitySet.
 	[
-		gitClient showDirectoryDialog.
-		openedWindows := self currentWorld submorphs select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ].
-		self assert: openedWindows size equals: 1.
-		dialogWindow := openedWindows first model.
-		presenter := dialogWindow presenter.
-		presenter stub selectedEntry willReturn: tempDir.
-		dialogWindow triggerOkAction.
-		self assert: selectedPath equals: tempDir pathString ] ensure: [
+		OPApplication use: customApplication during: [
+				gitClient showDirectoryDialog.
+				openedWindows := self currentWorld submorphs select: [ :eachMorph |
+					                 eachMorph isSystemWindow and: [ (testWindowsBefore includes: eachMorph) not ] ].
+				self assert: openedWindows size equals: 1.
+				dialogWindow := openedWindows first model.
+				presenter := dialogWindow presenter.
+				self assert: presenter application identicalTo: customApplication.
+				presenter stub selectedEntry willReturn: tempDir.
+				dialogWindow triggerOkAction.
+				self assert: selectedPath equals: tempDir pathString ] ] ensure: [
 			self currentWorld submorphs
-				select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ]
-				thenDo: [ :w | w close ].
+				select: [ :eachMorph | eachMorph isSystemWindow and: [ (testWindowsBefore includes: eachMorph) not ] ]
+				thenDo: [ :eachWindow | eachWindow close ].
 			tempDir ensureDeleteAll ]
+]
+
+{ #category : 'tests' }
+OPGitTest >> testSpApplicationFallsBackToOPApplicationCurrent [
+
+	| customApplication gitClient |
+	customApplication := OPApplication new.
+	OPApplication use: customApplication during: [
+			gitClient := OPGitHub new.
+			self assert: gitClient spApplication identicalTo: customApplication ]
 ]
 
 { #category : 'tests' }

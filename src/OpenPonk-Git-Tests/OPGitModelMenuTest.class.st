@@ -14,16 +14,63 @@ Class {
 	#tag : 'Commands'
 }
 
+{ #category : 'helpers' }
+OPGitModelMenuTest >> assertMenuItemsNamed: aNameCollection in: menuItems haveLuminanceSatisfying: aBlock description: aString [
+
+	aNameCollection do: [ :itemName |
+			| menuItem |
+			menuItem := menuItems detect: [ :each | each name = itemName ].
+			self assert: menuItem icon isForm description: 'Git menu icon must resolve to a Form'.
+			self assert: (aBlock value: (self averageOpaqueLuminanceOf: menuItem icon)) description: aString ]
+]
+
+{ #category : 'helpers' }
+OPGitModelMenuTest >> averageOpaqueLuminanceOf: aForm [
+
+	| form32 bits opaqueCount luminanceSum |
+	form32 := aForm asFormOfDepth: 32.
+	form32 unhibernate.
+	bits := form32 bits.
+	opaqueCount := 0.
+	luminanceSum := 0.0.
+	1 to: bits size do: [ :index |
+			| pixel alpha |
+			pixel := bits at: index.
+			alpha := pixel bitShift: -24.
+			alpha > 16 ifTrue: [
+					| red green blue |
+					red := ((pixel bitShift: -16) bitAnd: 255) / 255.0.
+					green := ((pixel bitShift: -8) bitAnd: 255) / 255.0.
+					blue := (pixel bitAnd: 255) / 255.0.
+					opaqueCount := opaqueCount + 1.
+					luminanceSum := luminanceSum + (Color r: red g: green b: blue) luminance ] ].
+	opaqueCount = 0 ifTrue: [ ^ 0.0 ].
+	^ luminanceSum / opaqueCount
+]
+
+{ #category : 'helpers' }
+OPGitModelMenuTest >> gitMenuItemsFromToolbar [
+
+	| modelMenuItem gitGroupItem |
+	modelMenuItem := toolbarPresenter menu menuGroups first menuItems detect: [ :eachMenuItem | eachMenuItem name = 'Model' ].
+	gitGroupItem := (modelMenuItem subMenu menuGroups flatCollect: #menuItems) detect: [ :eachItem |
+		                eachItem name = 'Git model repository' ].
+	^ gitGroupItem subMenu menuGroups flatCollect: #menuItems
+]
+
 { #category : 'running' }
 OPGitModelMenuTest >> setUp [
 
+	| application |
 	super setUp.
+	application := OPApplication new.
 	projectController := OPProjectController forProject: OPProject new.
 	mockWorkbench := Mock new.
 	mockWorkbench stub projectController willReturn: projectController.
 	mockWorkbench stub workbench willReturn: mockWorkbench.
 	mockWorkbench stub announcer willReturn: Announcer new.
-	toolbarPresenter := OPWorkbenchToolbar newApplication: SpApplication defaultApplication.
+	mockWorkbench stub application willReturn: application.
+	toolbarPresenter := OPWorkbenchToolbar newApplication: application.
 	toolbarPresenter owner: mockWorkbench
 ]
 
@@ -97,6 +144,53 @@ OPGitModelMenuTest >> testExecuteCommandsOpenExpectedGitForms [
 			self currentWorld submorphs
 				select: [ :m | m isSystemWindow and: [ (testWindowsBefore includes: m) not ] ]
 				thenDo: [ :w | w close ] ]
+]
+
+{ #category : 'tests' }
+OPGitModelMenuTest >> testGitMenuIconsAdaptToDarkThemeThroughApplicationIconProvider [
+
+	| testEditor githubItemNames gitlabItemNames |
+	self assert: OPGitMenuGroup new iconName equals: #git.
+	self assert: OPGitUploadToGitHubCommand new defaultMenuIconName equals: #github.
+	self assert: OPGitDownloadFromGitHubCommand new defaultMenuIconName equals: #github.
+	self assert: OPGitUploadToGitLabCommand new defaultMenuIconName equals: #gitlab.
+	self assert: OPGitDownloadFromGitLabCommand new defaultMenuIconName equals: #gitlab.
+
+	githubItemNames := #( 'Upload project to GitHub' 'Download project from GitHub' ).
+	gitlabItemNames := #( 'Upload project to GitLab.com' 'Download project from GitLab.com' ).
+	testEditor := (OPEditor on: OPTestPlugin new)
+		              workbench: mockWorkbench;
+		              yourself.
+	testEditor openEmptyModel: OPTestContainerModel new.
+
+	OPIconThemeAdapter useUITheme: PharoLightTheme new during: [
+			toolbarPresenter focusedEditor: testEditor.
+			self
+				assertMenuItemsNamed: githubItemNames
+				in: self gitMenuItemsFromToolbar
+				haveLuminanceSatisfying: [ :luminance | luminance < 0.35 ]
+				description: 'GitHub menu icon must remain dark in light theme' ].
+
+	OPIconThemeAdapter useUITheme: PharoDarkTheme new during: [
+			toolbarPresenter refreshIcons.
+			self
+				assertMenuItemsNamed: githubItemNames
+				in: self gitMenuItemsFromToolbar
+				haveLuminanceSatisfying: [ :luminance | luminance > 0.65 ]
+				description: 'GitHub menu icon must be adapted to bright luminance in dark theme'.
+			self
+				assertMenuItemsNamed: gitlabItemNames
+				in: self gitMenuItemsFromToolbar
+				haveLuminanceSatisfying: [ :luminance | luminance > 0.35 ]
+				description: 'GitLab menu icon must retain readable brand contrast in dark theme' ].
+
+	OPIconThemeAdapter useUITheme: PharoLightTheme new during: [
+			toolbarPresenter refreshIcons.
+			self
+				assertMenuItemsNamed: githubItemNames
+				in: self gitMenuItemsFromToolbar
+				haveLuminanceSatisfying: [ :luminance | luminance < 0.35 ]
+				description: 'Live theme refresh back to light must restore dark GitHub menu icon' ]
 ]
 
 { #category : 'tests' }

@@ -19,9 +19,10 @@ OPGitDownloadFromGitLabCommand class >> modelMenuActivation [
 ]
 
 { #category : 'accessing' }
-OPGitDownloadFromGitLabCommand >> defaultMenuIcon [
-	"Answers the GitLab icon."
-	^ self iconNamed: #gitlab
+OPGitDownloadFromGitLabCommand >> defaultMenuIconName [
+	"Answers the GitLab icon name so Spec menu builders resolve it through the application icon provider."
+
+	^ #gitlab
 ]
 
 { #category : 'accessing' }
